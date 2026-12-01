@@ -1,35 +1,30 @@
 
-/*
- * DRAG SOCIAL SERVICE WORKER
- * No application caching.
- * Retires old workers and removes outdated caches.
- */
+/* DRAG SOCIAL SERVICE WORKER
+   Version: 3
+   Caching is disabled intentionally while the app is stabilized.
+*/
 
-const DS_WORKER_VERSION = 'drag-social-retire-v3';
+const DRAG_SOCIAL_SW_VERSION = 'drag-social-v3';
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      // Remove caches left by previous versions.
-      const cacheNames = await caches.keys();
+      // Clear outdated caches from previous Drag Social versions.
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
 
-      await Promise.all(
-        cacheNames.map((name) => caches.delete(name))
-      );
-
-      // Take control of open tabs.
+      // Take control of open tabs before retiring this worker.
       await self.clients.claim();
 
-      // This app is intentionally not using a service worker
-      // until caching is reintroduced safely.
+      // Retire this worker. The website will run without offline caching.
       await self.registration.unregister();
     })()
   );
 });
 
-// Intentionally no fetch handler.
-// Browser requests go directly to GitHub Pages and Supabase.
+// No fetch handler.
+// Requests go directly to the website and Supabase.
