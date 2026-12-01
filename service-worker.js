@@ -1,78 +1,35 @@
 
-const CACHE_NAME = 'drag-social-v5';
+/*
+ * DRAG SOCIAL SERVICE WORKER
+ * No application caching.
+ * Retires old workers and removes outdated caches.
+ */
 
-const APP_FILES = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './icon-192.png',
-  './icon-512.png'
-];
+const DS_WORKER_VERSION = 'drag-social-retire-v3';
 
-// Install new service worker
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_FILES))
-      .then(() => self.skipWaiting())
-  );
+  self.skipWaiting();
 });
 
-// Activate and remove outdated caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key !== CACHE_NAME)
-            .map((key) => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
+    (async () => {
+      // Remove caches left by previous versions.
+      const cacheNames = await caches.keys();
+
+      await Promise.all(
+        cacheNames.map((name) => caches.delete(name))
+      );
+
+      // Take control of open tabs.
+      await self.clients.claim();
+
+      // This app is intentionally not using a service worker
+      // until caching is reintroduced safely.
+      await self.registration.unregister();
+    })()
   );
 });
 
-// Never intercept Supabase requests
-self.addEventListener('fetch', (event) => {
-  const request = event.request;
-  const url = new URL(request.url);
-
-  // Ignore non-GET requests
-  if (request.method !== 'GET') return;
-
-  // Ignore external requests, including Supabase
-  if (url.origin !== self.location.origin) return;
-
-  // HTML: always fetch fresh
-  if (
-    request.mode === 'navigate' ||
-    url.pathname.endsWith('.html') ||
-    url.pathname === '/'
-  ) {
-    event.respondWith(
-      fetch(request, { cache: 'no-store' })
-        .catch(() => caches.match('./index.html'))
-    );
-    return;
-  }
-
-  // Cache static assets only
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-
-      return fetch(request).then((response) => {
-        if (!response || !response.ok) return response;
-
-        const copy = response.clone();
-
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(request, copy);
-        });
-
-        return response;
-      });
-    })
-  );
-});
+// Intentionally no fetch handler.
+// Browser requests go directly to GitHub Pages and Supabase.
