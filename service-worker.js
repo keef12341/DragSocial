@@ -1,30 +1,26 @@
 
-/* DRAG SOCIAL SERVICE WORKER
-   Version: 3
-   Caching is disabled intentionally while the app is stabilized.
+/* DRAG SOCIAL
+   Safe retirement worker.
+   No offline caching. No Supabase request interception.
 */
 
-const DRAG_SOCIAL_SW_VERSION = 'drag-social-v3';
+const DRAG_SOCIAL_RETIREMENT = 'drag-social-retirement-v1';
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', event => {
   event.waitUntil(self.skipWaiting());
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    (async () => {
-      // Clear outdated caches from previous Drag Social versions.
-      const keys = await caches.keys();
-      await Promise.all(keys.map((key) => caches.delete(key)));
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    // Remove existing app caches from previous versions.
+    const cacheNames = await caches.keys();
+    await Promise.all(cacheNames.map(name => caches.delete(name)));
 
-      // Take control of open tabs before retiring this worker.
-      await self.clients.claim();
-
-      // Retire this worker. The website will run without offline caching.
-      await self.registration.unregister();
-    })()
-  );
+    // Take control, then unregister.
+    await self.clients.claim();
+    await self.registration.unregister();
+  })());
 });
 
-// No fetch handler.
-// Requests go directly to the website and Supabase.
+// Intentionally no fetch event.
+// No requests are cached or intercepted.
