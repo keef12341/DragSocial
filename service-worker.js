@@ -1,70 +1,78 @@
 
-const CACHE_NAME = "drag-social-v4";
+const CACHE_NAME = 'drag-social-v5';
 
 const APP_FILES = [
-  "./",
-  "./index.html"
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
-self.addEventListener("install", (event) => {
+// Install new service worker
+self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_FILES))
-  );
-
-  self.skipWaiting();
-});
-
-self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then(async (keys) => {
-      await Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      );
-
-      await self.clients.claim();
-    })
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_FILES))
+      .then(() => self.skipWaiting())
   );
 });
 
-self.addEventListener("fetch", (event) => {
+// Activate and remove outdated caches
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+// Never intercept Supabase requests
+self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Never cache Supabase API, authentication, or storage requests
-  if (
-    url.hostname.includes("supabase.co") ||
-    url.pathname.includes("/auth/") ||
-    url.pathname.includes("/rest/") ||
-    url.pathname.includes("/storage/")
-  ) {
-    event.respondWith(fetch(request, {
-      cache: "no-store"
-    }));
-    return;
-  }
+  // Ignore non-GET requests
+  if (request.method !== 'GET') return;
 
-  // HTML: always fetch the newest version
-  if (request.mode === "navigate") {
+  // Ignore external requests, including Supabase
+  if (url.origin !== self.location.origin) return;
+
+  // HTML: always fetch fresh
+  if (
+    request.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname === '/'
+  ) {
     event.respondWith(
-      fetch(request, { cache: "no-store" }).catch(() =>
-        caches.match("./index.html")
-      )
+      fetch(request, { cache: 'no-store' })
+        .catch(() => caches.match('./index.html'))
     );
     return;
   }
 
-  // Static assets: network first, fallback to cache
+  // Cache static assets only
   event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok && request.method === "GET") {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-        }
+    caches.match(request).then((cached) => {
+      if (cached) return cached;
+
+      return fetch(request).then((response) => {
+        if (!response || !response.ok) return response;
+
+        const copy = response.clone();
+
+        caches.open(CACHE_NAME).then((cache) => {
+          cache.put(request, copy);
+        });
+
         return response;
-      })
-      .catch(() => caches.match(request))
+      });
+    })
   );
 });
